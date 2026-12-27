@@ -1,0 +1,22 @@
+{
+  "protocol": 1,
+  "operation": "database.extract@1",
+  "context": {
+    "environment": "pilot",
+    "release": "fixture-release-001",
+    "dag_id": "customer_ingestion",
+    "run_id": "demo-001",
+    "task_id": "extract",
+    "map_index": -1,
+    "try_number": 1,
+    "attempt_id": "attempt-a"
+  },
+  "bindings": {
+    "source": "customers_read",
+    "store": "staging"
+  },
+  "arguments": {
+    "table": "customers"
+  },
+  "inputs": {}
+}

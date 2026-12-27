@@ -1,0 +1,1 @@
+"""Declarative, streaming row filtering."""

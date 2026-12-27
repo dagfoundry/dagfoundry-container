@@ -1,0 +1,55 @@
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[project]
+name = "dagfoundry-container"
+version = "0.1.0.dev0"
+description = "Run a single versioned DagFoundry operation per process"
+requires-python = ">=3.11"
+dependencies = [
+    "boto3>=1.40,<2",
+    "graphql-core>=3.2,<3.3",
+    "httpx>=0.28,<1",
+    "pydantic>=2.12,<3",
+    "sqlalchemy>=2.0,<3",
+]
+
+[project.optional-dependencies]
+gcp = ["google-cloud-storage>=2.18,<4"]
+azure = ["azure-storage-blob>=12.23,<13", "azure-identity>=1.19,<2"]
+cloud = [
+    "google-cloud-storage>=2.18,<4",
+    "azure-storage-blob>=12.23,<13",
+    "azure-identity>=1.19,<2",
+]
+duckdb = ["duckdb>=1.1,<2"]
+polars = ["polars>=1.10,<2"]
+validation = ["duckdb>=1.1,<2", "polars>=1.10,<2"]
+sftp = ["paramiko>=3.5,<5"]
+excel = ["openpyxl>=3.1,<4"]
+pdf = ["weasyprint>=62,<65"]
+reporting = ["openpyxl>=3.1,<4", "weasyprint>=62,<65"]
+
+[project.scripts]
+dagfoundry-container = "dagfoundry_container.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.4,<10", "ruff>=0.14", "mypy>=1.18,<3"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "--strict-markers --strict-config"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["B", "I", "UP"]
+
+[tool.mypy]
+files = ["src"]
+strict = true
+python_version = "3.11"
