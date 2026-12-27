@@ -11,6 +11,7 @@ from .ports import WriteMode
 from .primitives import Column, Contract, Count, Identifier, Version
 from .reporting.contracts import ReportDeliverSpec, ReportSpec
 from .sql.contracts import DatabaseExtractArgs
+from .tracking.contracts import TrackingSpec
 from .transforms.contracts import AggregateSpec, JoinSpec
 from .validation.contracts import NotNull, Validation
 
@@ -215,6 +216,13 @@ class ReportDeliverRequest(Request):
     arguments: ReportDeliverSpec = Field(default_factory=ReportDeliverSpec)
 
 
+class TrackingRequest(Request):
+    operation: Literal["tracking.record@1"]
+    bindings: TargetBinding
+    inputs: Empty = Field(default_factory=Empty)
+    arguments: TrackingSpec
+
+
 class Outcome(Contract):
     outputs: RecordsPort | ReceiptPort | ReportPort
     metrics: dict[Column, Count]
@@ -277,6 +285,8 @@ __all__ = [
     "StoreBinding",
     "Table",
     "TargetBinding",
+    "TrackingRequest",
+    "TrackingSpec",
     "ValidateRequest",
     "Validation",
     "Version",

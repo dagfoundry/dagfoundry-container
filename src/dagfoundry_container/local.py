@@ -23,6 +23,7 @@ from .contracts import (
     ReportPort,
     Request,
     TargetBinding,
+    TrackingRequest,
 )
 from .dispatch import resolve
 from .email.contracts import EmailTransportConfig
@@ -44,6 +45,7 @@ from .reporting.store import LocalReportStore, ObjectReportStore, ReportStore
 from .runtime import Services, commit_for
 from .sql.contracts import SqlTargetConfig
 from .storage import LocalDatasetStore
+from .tracking.ports import TrackingRecorder
 
 _TARGETS = {"warehouse_write": "dagfoundry_container.connectors.fixture_target_v1:create"}
 _EMAIL_CONFIG_ADAPTER: TypeAdapter[EmailTransportConfig] = TypeAdapter(EmailTransportConfig)
@@ -164,6 +166,30 @@ def _report_deliverer(
     return DefaultReportDelivererFactory().create(config, secrets), config
 
 
+def _tracking_recorder(
+    request: TrackingRequest,
+    root: Path,
+    secrets: SecretResolver,
+) -> tuple[TrackingRecorder, SqlTargetConfig | None]:
+    alias = request.bindings.target
+    raw = _load_json_entry("DAGFOUNDRY_TARGETS_FILE", alias)
+    recorder_cls = resolve("dagfoundry_container.tracking.store:SqlTrackingRecorder")
+    if raw is None:
+        if alias != "tracking_write":
+            raise RuntimeFailure("unknown_binding")
+        create_engine = resolve("sqlalchemy:create_engine")
+        root.mkdir(parents=True, exist_ok=True)
+        engine = create_engine(f"sqlite:///{(root / 'tracking.sqlite3').as_posix()}")
+        return cast(TrackingRecorder, recorder_cls(engine)), None
+    try:
+        config = SqlTargetConfig.model_validate(raw)
+    except ValueError as exc:
+        raise RuntimeFailure("invalid_source_config") from exc
+    factory_cls = resolve("dagfoundry_container.sql.engine:DefaultSqlEngineFactory")
+    engine = factory_cls().create(config.auth, secrets, database=request.arguments.database)
+    return cast(TrackingRecorder, recorder_cls(engine)), config
+
+
 @dataclass(frozen=True)
 class LocalConnectors:
     root: Path
@@ -171,6 +197,7 @@ class LocalConnectors:
     email_transport: EmailTransport | None = None
     report_deliverer: ReportDeliverer | None = None
     configured_target: Target | None = None
+    tracking_recorder: TrackingRecorder | None = None
 
     def target(self, alias: str) -> Target:
         if self.configured_target is not None:
@@ -206,6 +233,7 @@ def local_services(request: Request, root: Path) -> Services:
     email_transport = None
     report_deliverer = None
     configured_target = None
+    tracking_recorder = None
     commit = commit_for(request)
 
     if isinstance(request, ExtractionRequest):
@@ -225,12 +253,23 @@ def local_services(request: Request, root: Path) -> Services:
     elif isinstance(request, ReportDeliverRequest):
         report_deliverer, delivery_cfg = _report_deliverer(request, secrets)
         commit = commit_for(request, delivery_cfg)
+    elif isinstance(request, TrackingRequest):
+        tracking_recorder, tracking_cfg = _tracking_recorder(request, root, secrets)
+        if tracking_cfg is not None:
+            commit = commit_for(request, tracking_cfg)
     elif isinstance(bindings, TargetBinding) and bindings.target not in _TARGETS:
         raise RuntimeFailure("unknown_binding")
 
     return Services(
         dataset_store,
-        LocalConnectors(root, extractor, email_transport, report_deliverer, configured_target),
+        LocalConnectors(
+            root,
+            extractor,
+            email_transport,
+            report_deliverer,
+            configured_target,
+            tracking_recorder,
+        ),
         commit,
         report_store,
     )

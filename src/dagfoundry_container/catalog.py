@@ -18,6 +18,7 @@ from .contracts import (
     ReportRequest,
     Request,
     Result,
+    TrackingRequest,
     ValidateRequest,
 )
 from .extractors.registry import EXTRACTORS
@@ -67,6 +68,9 @@ OPERATIONS = {
     ),
     "report.deliver@1": Operation(
         ReportDeliverRequest, ReceiptPort, "dagfoundry_container.operations.deliver:run"
+    ),
+    "tracking.record@1": Operation(
+        TrackingRequest, ReceiptPort, "dagfoundry_container.operations.tracking:run"
     ),
 }
 

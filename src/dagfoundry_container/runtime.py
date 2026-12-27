@@ -10,6 +10,7 @@ from .email.ports import EmailTransport
 from .ports import Commit, DatasetStore, Extractor, Target
 from .reporting.ports import ReportDeliverer
 from .reporting.store import ReportStore
+from .tracking.ports import TrackingRecorder
 
 
 def _digest(value: object) -> str:
@@ -41,6 +42,9 @@ class Connectors(Protocol):
 
     @property
     def report_deliverer(self) -> ReportDeliverer | None: ...
+
+    @property
+    def tracking_recorder(self) -> TrackingRecorder | None: ...
 
     def target(self, alias: str) -> Target: ...
 
