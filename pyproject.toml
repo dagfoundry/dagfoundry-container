@@ -33,6 +33,7 @@ sftp = ["paramiko>=3.5,<5"]
 excel = ["openpyxl>=3.1,<4"]
 pdf = ["weasyprint>=62,<65"]
 reporting = ["openpyxl>=3.1,<4", "weasyprint>=62,<65"]
+sqlserver = ["pymssql>=2.3,<3"]
 
 [project.scripts]
 dagfoundry-container = "dagfoundry_container.cli:main"

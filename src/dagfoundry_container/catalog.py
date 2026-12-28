@@ -10,6 +10,7 @@ from .contracts import (
     JoinRequest,
     LoadRequest,
     NormalizeRequest,
+    ProcedureResultRequest,
     ProjectRequest,
     ReceiptPort,
     RecordsPort,
@@ -33,9 +34,12 @@ class Operation:
 
 OPERATIONS = {
     **{
-        name: Operation(spec.request, RecordsPort, "dagfoundry_container.operations.extract:run")
+        name: Operation(spec.request, spec.outputs, spec.handler)
         for name, spec in EXTRACTORS.items()
     },
+    "procedure.result@1": Operation(
+        ProcedureResultRequest, RecordsPort, "dagfoundry_container.operations.procedure:select"
+    ),
     "quality.validate@1": Operation(
         ValidateRequest, RecordsPort, "dagfoundry_container.operations.validate:run"
     ),

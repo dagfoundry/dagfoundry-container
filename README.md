@@ -40,6 +40,7 @@ The container runs as non-root UID `10001` with `/data` as `DAGFOUNDRY_DATA_DIR`
 | `azure` | `azure-storage-blob`, `azure-identity` | `azure_blob.extract@1`, Azure `ObjectDatasetStore`, Azure report delivery |
 | `cloud` | `gcp` + `azure` | All cloud object storage backends (S3 is included in base via `boto3`) |
 | `postgres` | `psycopg` | PostgreSQL sources, load targets and run tracking (`postgresql+psycopg://` URLs) |
+| `sqlserver` | `pymssql` (LGPL-2.1) | `procedure.extract@1`, and SQL Server sources (`mssql+pymssql://` URLs) |
 | `duckdb` | `duckdb` | `quality.validate@1` DuckDB SQL engine |
 | `polars` | `polars` | `quality.validate@1` Polars engine |
 | `validation` | `duckdb` + `polars` | All optional validation engines (`python` streaming engine is built-in) |
@@ -56,12 +57,50 @@ Run `uv run --locked dagfoundry-container catalog` to print the full JSON schema
 | Operation | Description | Output |
 | --- | --- | --- |
 | `database.extract@1` | Parameterized read-only SQL (`query` + `params`) or allowlisted `table`, multi-DB server support, `url` / `basic` / `token` auth | `records` |
+| `procedure.extract@1` | Allowlisted SQL Server stored procedure, run once, with every result that it returns | results, for `procedure.result@1` |
+| `procedure.result@1` | One result of `procedure.extract@1`, chosen by name | `records` |
 | `rest.extract@1` | Paginated HTTPS JSON API with `none` / `bearer` / `api_key` / `basic` / `oauth2_client_credentials` auth and bounded retry/backoff | `records` |
 | `graphql.extract@1` | Query-only GraphQL with Relay `endCursor` pagination, HTTP auth strategies, and retry/backoff | `records` |
 | `s3.extract@1` | Amazon S3 / S3-compatible object extraction with file normalization (`gzip`/`bz2`, encodings, BOM, CSV/TSV/pipe, JSON, JSONL, fixed-width) | `records` |
 | `gcs.extract@1` | Google Cloud Storage object extraction with file normalization | `records` |
 | `azure_blob.extract@1` | Azure Blob Storage object extraction with file normalization | `records` |
 | `sftp.extract@1` | SFTP extraction (password / private-key auth, strict `known_hosts`) with file normalization | `records` |
+
+#### Stored procedures with several results
+
+`procedure.extract@1` runs a SQL Server procedure once and stores every result set together. `procedure.result@1` then picks one by name, for example for a report. Build the image with `--extra sqlserver`.
+
+```json
+{
+  "risk_db": {
+    "operation": "procedure.extract@1",
+    "url_env": "RISK_DB_URL",
+    "procedures": {
+      "daily_risk": {
+        "call": "EXEC dbo.usp_daily_risk @run_date = :run_date",
+        "results": ["summary", "details"]
+      }
+    }
+  }
+}
+```
+
+```yaml
+run_proc:
+  uses: procedure.extract@1
+  bindings: {source: risk_db}
+  with: {procedure: daily_risk, params: {run_date: "{{ ds }}"}}
+summary:
+  uses: procedure.result@1
+  with: {records: {from: run_proc, output: records}, result: summary}
+```
+
+- `results` names every result set, in the order that the procedure returns them. Any other number fails with `unexpected_result_count`. Row counts and messages are skipped.
+- The request must give a value for each `:name` in `call`, and no others.
+- The procedure runs in a transaction, which is committed after all results are read. If anything fails before that, it is rolled back. A retry after the results are stored does not run the procedure again. A failure between the commit and the store does, so a procedure that changes data must be safe to run twice. With a cloud store in `DAGFOUNDRY_STORE_FILE`, every retry runs it again.
+- A procedure that ends the transaction itself with `ROLLBACK` fails. Its `RETURN` value is ignored, so report an error with `THROW` or `RAISERROR`.
+- A column without a name is called `column_1`, `column_2` and so on, after its position. Two columns with the same name fail with `duplicate_columns`.
+- Decimals become numbers. One with too many digits fails with `inexact_decimal`; set `"decimals": "text"` to keep every digit as text. Dates and times become ISO 8601 text with at most 6 decimal places of a second, and binary values become `0x...`.
 
 ### Transforms & Validation
 | Operation | Description | Output |

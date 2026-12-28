@@ -10,11 +10,15 @@ from ..contracts import (
     ExtractionRequest,
     GCSRequest,
     GraphQLRequest,
+    ProcedureRequest,
+    RecordsPort,
     RestRequest,
+    ResultSetsPort,
     S3Request,
     SftpRequest,
 )
 from ..sftp.contracts import SftpSettings
+from ..sql.procedures.contracts import ProcedureSettings
 from .contracts import (
     AzureBlobSettings,
     DatabaseSettings,
@@ -31,6 +35,8 @@ class ExtractorSpec:
     request: type[ExtractionRequest]
     settings: type[Contract]
     factory: str
+    outputs: type[RecordsPort] = RecordsPort
+    handler: str = "dagfoundry_container.operations.extract:run"
 
 
 EXTRACTORS = {
@@ -38,6 +44,13 @@ EXTRACTORS = {
         DatabaseRequest,
         DatabaseSettings,
         "dagfoundry_container.extractors.database:DatabaseExtractor",
+    ),
+    "procedure.extract@1": ExtractorSpec(
+        ProcedureRequest,
+        ProcedureSettings,
+        "dagfoundry_container.sql.procedures.sqlserver:ProcedureExtractor",
+        ResultSetsPort,
+        "dagfoundry_container.operations.procedure:extract",
     ),
     "rest.extract@1": ExtractorSpec(
         RestRequest, RestSettings, "dagfoundry_container.extractors.rest:RestApiExtractor"
@@ -78,6 +91,7 @@ __all__ = [
     "GCSSettings",
     "GraphQLSettings",
     "HttpSettings",
+    "ProcedureSettings",
     "RestSettings",
     "S3Settings",
     "SftpSettings",

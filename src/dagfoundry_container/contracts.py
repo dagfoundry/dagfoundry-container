@@ -11,6 +11,7 @@ from .ports import WriteMode
 from .primitives import Column, Contract, Count, Identifier, Version
 from .reporting.contracts import ReportDeliverSpec, ReportSpec
 from .sql.contracts import DatabaseExtractArgs
+from .sql.procedures.contracts import ProcedureArgs, ProcedureResultArgs
 from .tracking.contracts import TrackingSpec
 from .transforms.contracts import AggregateSpec, JoinSpec
 from .validation.contracts import NotNull, Validation
@@ -34,6 +35,14 @@ class Records(Contract):
 
 class RecordsPort(Contract):
     records: Records
+
+
+class ResultSets(Records):
+    """Every result of a procedure. Its own type, so that a report cannot take it as rows."""
+
+
+class ResultSetsPort(RecordsPort):
+    records: ResultSets
 
 
 class RecordsListPort(Contract):
@@ -147,6 +156,17 @@ class SftpRequest(ExtractionRequest):
     arguments: Empty
 
 
+class ProcedureRequest(ExtractionRequest):
+    operation: Literal["procedure.extract@1"]
+    arguments: ProcedureArgs
+
+
+class ProcedureResultRequest(Request):
+    operation: Literal["procedure.result@1"]
+    inputs: ResultSetsPort
+    arguments: ProcedureResultArgs
+
+
 class ValidateRequest(Request):
     operation: Literal["quality.validate@1"]
     inputs: RecordsPort
@@ -224,7 +244,7 @@ class TrackingRequest(Request):
 
 
 class Outcome(Contract):
-    outputs: RecordsPort | ReceiptPort | ReportPort
+    outputs: RecordsPort | ResultSetsPort | ReceiptPort | ReportPort
     metrics: dict[Column, Count]
 
 
@@ -264,6 +284,10 @@ __all__ = [
     "NormalizeRequest",
     "NotNull",
     "Outcome",
+    "ProcedureArgs",
+    "ProcedureRequest",
+    "ProcedureResultArgs",
+    "ProcedureResultRequest",
     "ProjectRequest",
     "Projection",
     "ReceiptPort",
@@ -279,6 +303,8 @@ __all__ = [
     "Request",
     "RestRequest",
     "Result",
+    "ResultSets",
+    "ResultSetsPort",
     "S3Request",
     "SftpRequest",
     "SourceBinding",
