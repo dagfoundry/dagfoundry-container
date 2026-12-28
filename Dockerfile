@@ -5,6 +5,7 @@ WORKDIR /app
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project ${EXTRAS}
+COPY LICENSE ./
 COPY src/ src/
 RUN uv sync --locked --no-dev --no-editable ${EXTRAS}
 

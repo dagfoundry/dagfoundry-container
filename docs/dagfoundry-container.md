@@ -2,11 +2,11 @@
 
 [Project index](../../dagfoundry/README.md) · [Compiler architecture](../../dagfoundry/docs/architecture.md) · [Shared Airflow extensions](../../dagfoundry-plugins/docs/dagfoundry-plugins.md) · [Implementation plan](#implementation-plan)
 
-**Design proposal.** Build one reusable image named `dagfoundry-container` and one Airflow operator named `DagFoundryDockerOperator`. Each task attempt starts a fresh container, runs one registered operation and exits. Airflow can then retry a failed load without repeating an expensive extract.
+**Design proposal, partly built.** Build one reusable image named `dagfoundry-container` and one Airflow operator named `DagFoundryDockerOperator`. Each task attempt starts a fresh container, runs one registered operation and exits. Airflow can then retry a failed load without repeating an expensive extract.
 
-The planned GitHub repository `dagfoundry/dagfoundry-container` owns the image and the ETL protocol. Its sibling `dagfoundry/dagfoundry-plugins` owns the Airflow operator. See [repository boundaries](../../dagfoundry/docs/architecture.md#repository-boundaries) for the release process.
+The GitHub repository `dagfoundry/dagfoundry-container` owns the image and the ETL protocol. Its sibling `dagfoundry/dagfoundry-plugins` owns the Airflow operator. See [repository boundaries](../../dagfoundry/docs/architecture.md#repository-boundaries) for the release process.
 
-The first milestone is a hand-written Airflow DAG that moves a small fixture through three isolated containers. Run the same DAG against local and remote Docker by changing only the deployment configuration. The [local pilot](../README.md) implements the runner, four operations, the operation catalog and a Dockerfile. The Airflow operator and multi-host storage are future integrations. The code sketches below illustrate the design. Use the [sample request](../examples/extract.json) and the CLI catalog for the current protocol.
+The first milestone is a hand-written Airflow DAG that moves a small fixture through three isolated containers. Run the same DAG against local and remote Docker by changing only the deployment configuration. The [README](../README.md) documents what works today: the runner, the operations and their catalog, and the Docker image. The Airflow operator is in [dagfoundry-plugins](https://github.com/dagfoundry/dagfoundry-plugins). The code sketches below illustrate the original design. Use the [sample request](../examples/extract.json) and the CLI catalog for the current protocol.
 
 ## How a task runs
 
