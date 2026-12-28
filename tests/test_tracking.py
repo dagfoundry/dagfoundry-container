@@ -129,8 +129,11 @@ def test_tracking_record_upserts_pipeline_run_and_task_attempt(tmp_path: Path) -
     assert task_row[3] is not None and task_row[4] is not None
 
 
+@pytest.mark.parametrize(
+    "auth", [{"auth": {"kind": "url", "url_env": "AUDIT_DB_URL"}}, {"url_env": "AUDIT_DB_URL"}]
+)
 def test_tracking_record_uses_configured_targets_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auth: dict[str, object]
 ) -> None:
     custom_db = tmp_path / "custom_audit.sqlite3"
     targets_file = tmp_path / "targets.json"
@@ -138,7 +141,7 @@ def test_tracking_record_uses_configured_targets_file(
         json.dumps(
             {
                 "audit_db": {
-                    "auth": {"kind": "url", "url_env": "AUDIT_DB_URL"},
+                    **auth,
                     "tables": ["df_pipeline_runs"],
                 }
             }

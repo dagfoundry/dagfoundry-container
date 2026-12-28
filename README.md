@@ -39,6 +39,7 @@ The container runs as non-root UID `10001` with `/data` as `DAGFOUNDRY_DATA_DIR`
 | `gcp` | `google-cloud-storage` | `gcs.extract@1`, GCS `ObjectDatasetStore`, GCS report delivery |
 | `azure` | `azure-storage-blob`, `azure-identity` | `azure_blob.extract@1`, Azure `ObjectDatasetStore`, Azure report delivery |
 | `cloud` | `gcp` + `azure` | All cloud object storage backends (S3 is included in base via `boto3`) |
+| `postgres` | `psycopg` | PostgreSQL sources, load targets and run tracking (`postgresql+psycopg://` URLs) |
 | `duckdb` | `duckdb` | `quality.validate@1` DuckDB SQL engine |
 | `polars` | `polars` | `quality.validate@1` Polars engine |
 | `validation` | `duckdb` + `polars` | All optional validation engines (`python` streaming engine is built-in) |
@@ -98,6 +99,14 @@ Credentials, hosts, and allowlists are always provided by the deployment — nev
 
 - Success prints one `DF_RESULT {...}` line to stdout (max 4 KiB).
 - Failures print one sanitized `DF_ERROR {"code": "..."}` line to stderr and exit nonzero (`143` on `SIGTERM`).
+
+### Track runs in PostgreSQL
+
+`tracking.record@1` writes to a SQLite file in `DAGFOUNDRY_DATA_DIR` unless its target is in `DAGFOUNDRY_TARGETS_FILE`. To use PostgreSQL, build the image with `--extra postgres` and point the target at an environment variable that holds the database URL.
+
+```json
+{"tracking_write": {"url_env": "TRACKING_DB_URL", "tables": ["df_pipeline_runs", "df_task_attempts"]}}
+```
 
 ## Development checks
 
