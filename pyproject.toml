@@ -23,6 +23,7 @@ cloud = [
     "azure-storage-blob>=12.23,<13",
     "azure-identity>=1.19,<2",
 ]
+postgres = ["psycopg[binary]>=3.2,<4"]
 duckdb = ["duckdb>=1.1,<2"]
 polars = ["polars>=1.10,<2"]
 validation = ["duckdb>=1.1,<2", "polars>=1.10,<2"]

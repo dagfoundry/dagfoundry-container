@@ -186,7 +186,9 @@ def _tracking_recorder(
     except ValueError as exc:
         raise RuntimeFailure("invalid_source_config") from exc
     factory_cls = resolve("dagfoundry_container.sql.engine:DefaultSqlEngineFactory")
-    engine = factory_cls().create(config.auth, secrets, database=request.arguments.database)
+    engine = factory_cls().create(
+        config.resolved_auth(), secrets, database=request.arguments.database
+    )
     return cast(TrackingRecorder, recorder_cls(engine)), config
 
 
