@@ -97,7 +97,7 @@ summary:
 
 - `results` names every result set, in the order that the procedure returns them. Any other number fails with `unexpected_result_count`. Row counts and messages are skipped.
 - The request must give a value for each `:name` in `call`, and no others.
-- The procedure runs in a transaction, which is committed after all results are read. If anything fails before that, it is rolled back. A retry after the results are stored does not run the procedure again. A failure between the commit and the store does, so a procedure that changes data must be safe to run twice. With a cloud store in `DAGFOUNDRY_STORE_FILE`, every retry runs it again.
+- The procedure runs in a transaction, which is committed after all results are read. If anything fails before that, it is rolled back. A retry after the results are stored does not run the procedure again. A failure between the commit and the store does, so a procedure that changes data must be safe to run twice.
 - A procedure that ends the transaction itself with `ROLLBACK` fails. Its `RETURN` value is ignored, so report an error with `THROW` or `RAISERROR`.
 - A column without a name is called `column_1`, `column_2` and so on, after its position. Two columns with the same name fail with `duplicate_columns`.
 - Decimals become numbers. One with too many digits fails with `inexact_decimal`; set `"decimals": "text"` to keep every digit as text. Dates and times become ISO 8601 text with at most 6 decimal places of a second, and binary values become `0x...`.
@@ -136,6 +136,7 @@ Credentials, hosts, and allowlists are always provided by the deployment — nev
 | `DAGFOUNDRY_EMAIL_FILE` | JSON map of email target aliases → `EmailTransportConfig` |
 | `DAGFOUNDRY_DELIVERY_FILE` | JSON map of delivery target aliases → `ReportDeliveryConfig` (`cloud_storage`, `sftp`, `email`) |
 
+- A cloud store needs permission to read and create objects. An S3 store also needs `s3:ListBucket`: without it, S3 answers 403 instead of 404 for a missing object, and the first publish fails with `source_request_failed`.
 - Success prints one `DF_RESULT {...}` line to stdout (max 4 KiB).
 - Failures print one sanitized `DF_ERROR {"code": "..."}` line to stderr and exit nonzero (`143` on `SIGTERM`).
 

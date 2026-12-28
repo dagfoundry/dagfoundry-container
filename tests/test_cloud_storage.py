@@ -26,6 +26,7 @@ from dagfoundry_container.cloud_storage.contracts import (
     S3StorageConfig,
 )
 from dagfoundry_container.cloud_storage.dataset_store import ObjectDatasetStore
+from dagfoundry_container.cloud_storage.ports import ObjectNotFound
 from dagfoundry_container.cloud_storage.registry import DefaultObjectStoreFactory
 from dagfoundry_container.contracts import Empty
 from dagfoundry_container.errors import RuntimeFailure
@@ -68,7 +69,7 @@ class MemoryObjectStore:
     def get(self, key: str, *, version_id: str | None = None) -> bytes:
         _ = version_id
         if key not in self.objects:
-            raise RuntimeFailure("source_request_failed")
+            raise ObjectNotFound()
         return self.objects[key]
 
     def save(
@@ -111,7 +112,7 @@ def test_object_dataset_store_publish_replay_conflict_and_integrity():
     assert list(store.read(published.manifest)) == rows
 
     # Tampering with stored part triggers invalid_dataset on read
-    part_key = f"staging/env-a/datasets/{'a' * 64}/parts/{'1' * 64}.jsonl"
+    part_key = next(key for key in backend.objects if "/parts/" in key)
     backend.objects[part_key] = backend.objects[part_key].replace(b"Alice", b"Mallory")
     with pytest.raises(RuntimeFailure, match="invalid_dataset"):
         list(store.read(published.manifest))

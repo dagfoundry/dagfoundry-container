@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from dagfoundry_container.catalog import catalog
 from dagfoundry_container.cli import execute
+from dagfoundry_container.cloud_storage.ports import ObjectNotFound
 from dagfoundry_container.cloud_storage.registry import DefaultObjectStoreFactory
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
@@ -35,6 +36,8 @@ class MemoryObjectStore:
 
     def get(self, key: str, *, version_id: str | None = None) -> bytes:
         _ = version_id
+        if key not in self.objects:
+            raise ObjectNotFound()
         return self.objects[key]
 
     def save(

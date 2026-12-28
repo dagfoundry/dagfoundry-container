@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Protocol
 
-from ..cloud_storage.ports import ObjectStore
+from ..cloud_storage.ports import ObjectNotFound, ObjectStore
 from ..errors import RuntimeFailure
 from ..ports import Commit, Receipt
 from .ports import ReportArtifact
@@ -146,16 +146,45 @@ class ObjectReportStore:
     def _key(self, relative: str) -> str:
         return f"{self._prefix}/{relative}" if self._prefix else relative
 
+    def _find_manifest(self, key: str) -> _ReportManifest | None:
+        """Return None only if the manifest is confirmed missing. Other errors propagate."""
+        try:
+            raw = self._store.get(self._key(f"reports/{key}/manifest.json"))
+        except ObjectNotFound:
+            return None
+        return _parse_manifest(raw, key)
+
+    def _read_part(self, key: str, part: str, sha256: str) -> bytes:
+        content = self._store.get(self._key(f"reports/{key}/{part}"))
+        _require(hashlib.sha256(content).hexdigest() == sha256)
+        return content
+
+    def _reuse(self, commit: Commit, existing: _ReportManifest) -> Receipt:
+        if existing.fingerprint != commit.fingerprint:
+            raise RuntimeFailure("commit_conflict")
+        self._read_part(commit.key, existing.part, existing.sha256)
+        return Receipt(key=commit.key, rows=existing.rows, reused=True)
+
     def publish_report(self, commit: Commit, artifact: ReportArtifact) -> Receipt:
         _require(re.fullmatch(_HEX, commit.key) is not None)
         _require(re.fullmatch(_HEX, commit.fingerprint) is not None)
-        part = f"{commit.fingerprint}-{artifact.filename}"
+        existing = self._find_manifest(commit.key)
+        if existing is not None:
+            return self._reuse(commit, existing)
+
+        # Name the part by its content, so another rendering can never replace a published part.
+        sha256 = hashlib.sha256(artifact.content).hexdigest()
+        part = f"{sha256}-{artifact.filename}"
         meta = _manifest_dict(commit, artifact, part)
-        self._store.save(
+        saved = self._store.save(
             self._key(f"reports/{commit.key}/{part}"),
             artifact.content,
             content_type=artifact.mime_type,
+            overwrite=False,
         )
+        if not saved:
+            # An interrupted attempt or a concurrent writer stored the same content.
+            self._read_part(commit.key, part, sha256)
         manifest_bytes = json.dumps(meta, separators=(",", ":")).encode("utf-8")
         created = self._store.save(
             self._key(f"reports/{commit.key}/manifest.json"),
@@ -166,14 +195,11 @@ class ObjectReportStore:
         if created:
             return Receipt(key=commit.key, rows=artifact.rows)
 
-        try:
-            raw = self._store.get(self._key(f"reports/{commit.key}/manifest.json"))
-        except RuntimeFailure as exc:
-            raise RuntimeFailure("invalid_dataset") from exc
-        existing = _parse_manifest(raw, commit.key)
-        if existing.fingerprint != commit.fingerprint:
-            raise RuntimeFailure("commit_conflict")
-        return Receipt(key=commit.key, rows=existing.rows, reused=True)
+        # Another writer published first.
+        existing = self._find_manifest(commit.key)
+        if existing is None:
+            raise RuntimeFailure("invalid_dataset")
+        return self._reuse(commit, existing)
 
     def read_report(self, manifest: str) -> ReportArtifact:
         match = _REFERENCE.fullmatch(manifest)
@@ -183,10 +209,9 @@ class ObjectReportStore:
         try:
             raw = self._store.get(self._key(f"reports/{key}/manifest.json"))
             meta = _parse_manifest(raw, key)
-            content = self._store.get(self._key(f"reports/{key}/{meta.part}"))
+            content = self._read_part(key, meta.part, meta.sha256)
         except RuntimeFailure as exc:
             raise RuntimeFailure("invalid_dataset") from exc
-        _require(hashlib.sha256(content).hexdigest() == meta.sha256)
         return ReportArtifact(
             filename=meta.filename,
             content=content,
