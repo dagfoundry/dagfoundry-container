@@ -118,3 +118,7 @@ uv run --locked mypy
 ```
 
 See [docs/dagfoundry-container.md](docs/dagfoundry-container.md) for the broader architecture and Airflow operator integration plan.
+
+## License
+
+[Apache License 2.0](LICENSE).
