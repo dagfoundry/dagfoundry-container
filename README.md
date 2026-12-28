@@ -28,6 +28,8 @@ docker build --build-arg EXTRAS="--extra cloud --extra duckdb --extra reporting 
 docker run --rm dagfoundry-container:dev catalog
 ```
 
+The `pdf` and `reporting` extras also install the system libraries and font that WeasyPrint needs. Outside Docker, [install Pango](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation) yourself.
+
 The container runs as non-root UID `10001` with `/data` as `DAGFOUNDRY_DATA_DIR`.
 
 ## Optional dependency extras

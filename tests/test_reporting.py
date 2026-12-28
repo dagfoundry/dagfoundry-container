@@ -236,14 +236,15 @@ def test_excel_and_pdf_renderers_fake_and_missing_sdk():
     pdf = PdfReportRenderer(loader=lambda: fake_weasy).render(mapped, "r.pdf", pdf_spec.format)
     assert pdf.content == b"%PDF-1.7" and pdf.mime_type == "application/pdf"
 
-    with (
-        patch(
-            "dagfoundry_container.reporting.renderers.pdf.importlib.import_module",
-            side_effect=ImportError("no weasyprint"),
-        ),
-        pytest.raises(RuntimeFailure, match="component_unavailable"),
-    ):
-        PdfReportRenderer().render(mapped, "r.pdf", pdf_spec.format)
+    for error in (ImportError("no weasyprint"), OSError("cannot load library")):
+        with (
+            patch(
+                "dagfoundry_container.reporting.renderers.pdf.importlib.import_module",
+                side_effect=error,
+            ),
+            pytest.raises(RuntimeFailure, match="component_unavailable"),
+        ):
+            PdfReportRenderer().render(mapped, "r.pdf", pdf_spec.format)
 
 
 def test_cli_report_generate_publish_replay_and_conflict(tmp_path):
