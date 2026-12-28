@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 
 from ..errors import RuntimeFailure
 from ..ports import Commit, Dataset, Row
-from .ports import ObjectStore
+from .ports import ObjectNotFound, ObjectStore
 
 _HEX = r"[a-f0-9]{64}"
 _REFERENCE = re.compile(rf"datasets/({_HEX})/manifest\.json")
@@ -45,7 +45,7 @@ def _parse_manifest(raw: bytes, expected_key: str) -> _Manifest:
         raise RuntimeFailure("invalid_dataset") from exc
 
 
-def _serialize_rows(commit: Commit, rows: Iterable[Row], part: str) -> tuple[bytes, _Manifest]:
+def _serialize_rows(commit: Commit, rows: Iterable[Row]) -> tuple[bytes, _Manifest]:
     digest = hashlib.sha256()
     buffer = bytearray()
     columns: list[str] = []
@@ -63,7 +63,10 @@ def _serialize_rows(commit: Commit, rows: Iterable[Row], part: str) -> tuple[byt
         buffer.extend(line)
         digest.update(line)
         count += 1
-    meta = _Manifest(1, commit.key, commit.fingerprint, columns, count, digest.hexdigest(), part)
+    sha256 = digest.hexdigest()
+    # Name the part by its content, so different rows can never replace a published part.
+    part = f"parts/{sha256}.jsonl"
+    meta = _Manifest(1, commit.key, commit.fingerprint, columns, count, sha256, part)
     return bytes(buffer), meta
 
 
@@ -103,6 +106,14 @@ class ObjectDatasetStore:
             raise RuntimeFailure("invalid_dataset") from exc
         return _parse_manifest(raw, commit_key)
 
+    def _find_manifest(self, commit_key: str) -> _Manifest | None:
+        """Return None only if the manifest is confirmed missing. Other errors propagate."""
+        try:
+            raw = self._store.get(self._key(f"datasets/{commit_key}/manifest.json"))
+        except ObjectNotFound:
+            return None
+        return _parse_manifest(raw, commit_key)
+
     def _stream_part(self, commit_key: str, meta: _Manifest) -> Iterator[Row]:
         digest = hashlib.sha256()
         count = 0
@@ -121,18 +132,34 @@ class ObjectDatasetStore:
             raise RuntimeFailure("invalid_dataset") from exc
         _require(count == meta.rows and digest.hexdigest() == meta.sha256)
 
+    def _verify_part(self, commit_key: str, meta: _Manifest) -> None:
+        for _ in self._stream_part(commit_key, meta):
+            pass
+
+    def _reuse(self, commit: Commit, reference: str, existing: _Manifest) -> Dataset:
+        if existing.fingerprint != commit.fingerprint:
+            raise RuntimeFailure("commit_conflict")
+        self._verify_part(commit.key, existing)
+        return Dataset(reference, existing.rows, reused=True)
+
     def publish(self, commit: Commit, rows: Iterable[Row]) -> Dataset:
         _require(re.fullmatch(_HEX, commit.key) is not None)
         _require(re.fullmatch(_HEX, commit.fingerprint) is not None)
         reference = f"datasets/{commit.key}/manifest.json"
-        part = f"parts/{commit.fingerprint}.jsonl"
-        payload, meta = _serialize_rows(commit, rows, part)
+        existing = self._find_manifest(commit.key)
+        if existing is not None:
+            return self._reuse(commit, reference, existing)
 
-        self._store.save(
-            self._key(f"datasets/{commit.key}/{part}"),
+        payload, meta = _serialize_rows(commit, rows)
+        saved = self._store.save(
+            self._key(f"datasets/{commit.key}/{meta.part}"),
             payload,
             content_type="application/x-ndjson",
+            overwrite=False,
         )
+        if not saved:
+            # An interrupted attempt or a concurrent writer stored the same content.
+            self._verify_part(commit.key, meta)
         manifest_bytes = json.dumps(asdict(meta), separators=(",", ":")).encode("utf-8")
         created = self._store.save(
             self._key(reference),
@@ -143,12 +170,8 @@ class ObjectDatasetStore:
         if created:
             return Dataset(reference, meta.rows)
 
-        existing = self._read_manifest(commit.key)
-        if existing.fingerprint != commit.fingerprint:
-            raise RuntimeFailure("commit_conflict")
-        for _ in self._stream_part(commit.key, existing):
-            pass
-        return Dataset(reference, existing.rows, reused=True)
+        # Another writer published first.
+        return self._reuse(commit, reference, self._read_manifest(commit.key))
 
     def read(self, manifest: str) -> Iterator[Row]:
         """Exhaust the iterator before committing writes to verify the complete checksum."""

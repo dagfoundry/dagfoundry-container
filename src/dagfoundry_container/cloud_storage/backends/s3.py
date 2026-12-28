@@ -11,6 +11,7 @@ from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[impor
 from ...errors import RuntimeFailure
 from ...extractors.secrets import SecretResolver
 from ..contracts import AwsStaticKeyAuth, DefaultCloudAuth, S3StorageConfig
+from ..ports import ObjectNotFound
 
 S3ClientFactory = Callable[[], Any]
 
@@ -20,6 +21,12 @@ def _is_precondition_failed(exc: ClientError) -> bool:
     code = response.get("Error", {}).get("Code")
     status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
     return code in ("PreconditionFailed", "ConditionalRequestConflict") or status in (409, 412)
+
+
+def _is_not_found(exc: Exception) -> bool:
+    # A missing bucket is also a 404, so compare the code and not the status.
+    response = getattr(exc, "response", {})
+    return bool(response.get("Error", {}).get("Code") == "NoSuchKey")
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,8 @@ class S3ObjectStore:
                 data: bytes = body.read()
                 return data
         except (BotoCoreError, ClientError) as exc:
+            if _is_not_found(exc):
+                raise ObjectNotFound() from exc
             raise RuntimeFailure("source_request_failed") from exc
 
     def save(

@@ -10,6 +10,7 @@ from typing import Any
 from ...errors import RuntimeFailure
 from ...extractors.secrets import SecretResolver
 from ..contracts import DefaultCloudAuth, GcsServiceAccountAuth, GCSStorageConfig
+from ..ports import ObjectNotFound
 
 GCSClientFactory = Callable[[], Any]
 
@@ -34,6 +35,11 @@ def _parse_generation(version_id: str | None) -> int | None:
 
 def _is_precondition_failed(exc: Exception) -> bool:
     return type(exc).__name__ == "PreconditionFailed" or getattr(exc, "code", None) == 412
+
+
+def _is_not_found(exc: Exception) -> bool:
+    # GCS has no separate code for a missing bucket. Saving to it fails as well.
+    return type(exc).__name__ == "NotFound" or getattr(exc, "code", None) == 404
 
 
 def _iter_reader(reader: Any, chunk_size: int) -> Iterator[bytes]:
@@ -85,6 +91,8 @@ class GCSObjectStore:
         except RuntimeFailure:
             raise
         except Exception as exc:
+            if _is_not_found(exc):
+                raise ObjectNotFound() from exc
             raise RuntimeFailure("source_request_failed") from exc
         finally:
             close = getattr(client, "close", None)
