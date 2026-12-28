@@ -1,0 +1,58 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+env:
+  UV_LOCKED: "1" # Fail when uv.lock does not match pyproject.toml.
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11.18", "3.12.16", "3.13.18", "3.14.10"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv sync
+      - name: Lint
+        run: uv run ruff check .
+      - name: Check formatting
+        run: uv run ruff format --check .
+      - name: Check types
+        run: uv run mypy
+      - name: Test
+        run: uv run pytest
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the base image
+        run: docker build -t dagfoundry-container:dev .
+      - name: Print the catalog
+        run: docker run --rm dagfoundry-container:dev catalog > /dev/null
+      # The example needs only the standard library, so the runner's own Python is enough.
+      - name: Run the example pipeline
+        run: python3 examples/pipeline.py --image dagfoundry-container:dev
+      # The same extras as in the README.
+      - name: Build the full image
+        run: docker build --build-arg EXTRAS="--extra cloud --extra duckdb --extra reporting --extra sftp" -t dagfoundry-container:full .
+      - name: Make a PDF report
+        run: docker run --rm -i --entrypoint python dagfoundry-container:full - < .github/scripts/check_pdf_report.py
