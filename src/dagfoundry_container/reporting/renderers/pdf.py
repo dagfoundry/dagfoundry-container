@@ -16,7 +16,7 @@ WeasyPrintLoader = Callable[[], Any]
 def _load_weasyprint() -> Any:
     try:
         return importlib.import_module("weasyprint")
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:  # OSError: a system library is missing.
         raise RuntimeFailure("component_unavailable") from exc
 
 
