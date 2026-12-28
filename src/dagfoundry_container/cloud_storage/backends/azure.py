@@ -15,6 +15,7 @@ from ..contracts import (
     AzureSasTokenAuth,
     DefaultCloudAuth,
 )
+from ..ports import ObjectNotFound
 
 AzureContainerClientFactory = Callable[[], Any]
 
@@ -28,6 +29,11 @@ def _load_azure_blob() -> Any:
 
 def _is_already_exists(exc: Exception) -> bool:
     return type(exc).__name__ == "ResourceExistsError" or getattr(exc, "status_code", None) == 409
+
+
+def _is_not_found(exc: Exception) -> bool:
+    # A missing container is also a 404, so compare the code and not the status.
+    return getattr(exc, "error_code", None) == "BlobNotFound"
 
 
 def _content_settings(content_type: str) -> Any:
@@ -80,6 +86,8 @@ class AzureBlobObjectStore:
         except RuntimeFailure:
             raise
         except Exception as exc:
+            if _is_not_found(exc):
+                raise ObjectNotFound() from exc
             raise RuntimeFailure("source_request_failed") from exc
         finally:
             close = getattr(container, "close", None)

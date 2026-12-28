@@ -97,6 +97,7 @@ Credentials, hosts, and allowlists are always provided by the deployment — nev
 | `DAGFOUNDRY_EMAIL_FILE` | JSON map of email target aliases → `EmailTransportConfig` |
 | `DAGFOUNDRY_DELIVERY_FILE` | JSON map of delivery target aliases → `ReportDeliveryConfig` (`cloud_storage`, `sftp`, `email`) |
 
+- A cloud store needs permission to read and create objects. An S3 store also needs `s3:ListBucket`: without it, S3 answers 403 instead of 404 for a missing object, and the first publish fails with `source_request_failed`.
 - Success prints one `DF_RESULT {...}` line to stdout (max 4 KiB).
 - Failures print one sanitized `DF_ERROR {"code": "..."}` line to stderr and exit nonzero (`143` on `SIGTERM`).
 
